@@ -1,0 +1,7 @@
+{
+  "name": "wayline-admin",
+  "version": "0.1.0",
+  "description": "Wayline Admin CLI and intent-scoped Agent skills",
+  "license": "UNLICENSED",
+  "skills": ["./skills/"]
+}
