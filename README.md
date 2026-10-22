@@ -7,7 +7,7 @@ Admin 向的 Wayline Agent 工具包，同时发布 `wayline-cli-admin` 和四�
 - `skills/wayline-admin-review`：审查版本并操作审批流程。
 - `skills/wayline-admin-execution`：更新任务执行态并以 Developer Profile 身份发表节点评论。
 
-它与公开 User 包独立安装和发布，避免向普通用户暴露管理端命令与 API 结构。
+它保存在私有仓库中，仅供本地安装和使用，不配置托管 CI，也不随公开 User 包发布，从而避免向普通用户暴露管理端命令与 API 结构。
 
 ## 开发
 
