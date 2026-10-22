@@ -34,7 +34,5 @@ await build({
   },
 });
 await chmod(output, 0o755);
-if (environment === "prod") {
-  await copyFile(output, resolve(root, "dist", "index.js"));
-  await chmod(resolve(root, "dist", "index.js"), 0o755);
-}
+await copyFile(output, resolve(root, "dist", "index.js"));
+await chmod(resolve(root, "dist", "index.js"), 0o755);
