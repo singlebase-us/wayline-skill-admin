@@ -20,7 +20,6 @@ export class ToolInvocation {
   failure(code: string, message: string, retryable = false, details?: Record<string, unknown>): ToolError {
     return new ToolError({ code, message, retryable, ...(details ? { details } : {}) }, this.id);
   }
-  invalid(error: unknown): ToolError { return this.failure("invalid_arguments", message(error)); }
   wrap(error: unknown): ToolError {
     if (error instanceof ToolError) return error;
     if (error instanceof CredentialsNotFoundError) return this.failure("not_authenticated", "run auth login before using business tools");

@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { Command } from "commander";
 import { AdminAuth } from "./auth.js";
 import { buildInfo } from "./build.js";
-import { ToolError } from "./errors.js";
 import { HttpClient } from "./http.js";
 import { TASK_GRAPH_VERSION_SCHEMA, ToolInvocation } from "./tool.js";
 import {
@@ -271,8 +270,7 @@ function registerNodeComment(program: Command, runtime: Runtime): void {
 function toolAction(runtime: Runtime, action: (options: Options, invocation: ToolInvocation) => Promise<void>): (options: Options) => Promise<void> {
   return async (options) => {
     const invocation = new ToolInvocation(runtime.client, runtime.auth);
-    try { await action(options, invocation); }
-    catch (error) { if (error instanceof ToolError) throw error; throw invocation.invalid(error); }
+    await action(options, invocation);
   };
 }
 function withPage(command: Command): Command { return command.option("--limit <n>", "Page size: 1-100 (default: 20)", "20").option("--cursor <cursor>", "Opaque cursor returned by the previous page"); }
