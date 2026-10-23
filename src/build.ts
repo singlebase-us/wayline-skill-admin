@@ -1,9 +1,8 @@
-declare const __WAYLINE_API_URL__: string;
-declare const __WAYLINE_BUILD_ENV__: string;
 declare const __WAYLINE_VERSION__: string;
 
+const DEFAULT_API_URL = "https://back-wayline-gateway-prod.wayline-cc4.workers.dev";
+
 export const buildInfo = {
-  apiURL: typeof __WAYLINE_API_URL__ === "string" ? __WAYLINE_API_URL__ : "http://127.0.0.1",
-  environment: typeof __WAYLINE_BUILD_ENV__ === "string" ? __WAYLINE_BUILD_ENV__ : "test",
+  apiURL: process.env.WAYLINE_CLI_BASE_URL?.trim() || DEFAULT_API_URL,
   version: typeof __WAYLINE_VERSION__ === "string" ? __WAYLINE_VERSION__ : "test",
 } as const;

@@ -13,11 +13,10 @@ Admin 向的 Wayline Agent 工具包，同时发布 `wayline-cli-admin` 和四�
 
 ```bash
 npm install
-make build dev
-make build prod
+make build
 npm run check
 ```
 
-dev/prod 构建会固化不同的 Cloudflare Gateway，不支持运行时 API URL。凭证存放在 `~/.wayline/credentials/`；业务命令输出 `wayline-cli-result/v1` JSON，鉴权和帮助输出人类可读文本。
+凭证存放在 `~/.wayline/credentials/`；API 调用结果输出 `wayline-cli-result/v1` JSON，本地参数或输入校验错误、鉴权和帮助输出人类可读文本。
 
 TypeScript 版本兼容旧 Go CLI 的凭证格式；迁移期间不要并发运行两个实现。

@@ -42,9 +42,9 @@ export function createProgram(runtime: Runtime): Command {
     .description("Wayline Admin Agent CLI — authenticate as an Admin User and operate delivery workflows and execution state")
     .showHelpAfterError().configureHelp({ helpWidth: 100 });
   registerAuth(program, runtime.auth);
-  program.command("capabilities").description("Show the CLI version, build environment, schemas, and supported Admin Agent tools")
+  program.command("capabilities").description("Show the CLI version, API base URL, schemas, and supported Admin Agent tools")
     .action(toolAction(runtime, async (_options, invocation) => invocation.localSuccess({
-      binary: "wayline-cli-admin", version: buildInfo.version, build_environment: buildInfo.environment,
+      binary: "wayline-cli-admin", version: buildInfo.version, api_base_url: buildInfo.apiURL,
       result_schema: "wayline-cli-result/v1", task_graph_schema: TASK_GRAPH_VERSION_SCHEMA, tools: ADMIN_TOOLS,
     })));
   registerOrganization(program, runtime);
