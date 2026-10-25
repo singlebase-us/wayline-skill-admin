@@ -14,6 +14,8 @@ Start from `delivery-request context --delivery-request-id ...`. Inspect the loc
 
 Before handling any graph, read [references/task-graph-protocol.md](references/task-graph-protocol.md) and its authoritative Schemas. Preserve stable refs and keep execution state, priority, assignees, schedule, comments, metadata, and Delivery Request text out of version payloads.
 
-Admin CLI version submission and restore do not use an edit lease. Both create a new current immutable version and require the exact observed `--expected-current-version-id`. `version restore` does not rewind history in place; it creates a new version whose source is the selected historical version. Only submit or restore when the user asks. On a stale comparison, fetch current state and reconcile instead of advancing an outdated snapshot under a new identity.
+`version list` returns metadata rows only; graph payloads are never included there. Read a specific version's graph with `version get --version-id`.
+
+Admin CLI version submission and restore do not use an edit lease. Both create a new current immutable version and require the exact observed `--expected-current-version-id`. `version restore` does not rewind history in place; it creates a new version whose source is the selected historical version, and because execution state is versionless the historical nodes keep their existing execution state. Only submit or restore when the user asks. On a stale comparison, fetch current state and reconcile instead of advancing an outdated snapshot under a new identity.
 
 Do not submit or decide approvals, update task execution, or create comments in this skill.

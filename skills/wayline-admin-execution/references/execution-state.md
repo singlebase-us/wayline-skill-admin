@@ -1,6 +1,6 @@
 # Task execution state
 
-`task-execution get` returns the execution projection for the published Task Graph. `task-execution update` changes one stable task node and requires its current `expected_lock_version`.
+`task-execution get` projects execution state onto the node refs of the current Task Graph version; pass `--version-id` to project it onto another version. Execution state itself is versionless and its rows are never deleted with a node, so a removed node reappears when its version is projected or restored. `task-execution update` changes one stable task node and requires its current `expected_lock_version`.
 
 The input JSON object may contain one or more of these fields and no others:
 
