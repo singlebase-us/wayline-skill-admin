@@ -239,7 +239,17 @@ function registerTaskGraph(program: Command, runtime: Runtime): void {
 function registerTaskExecution(program: Command, runtime: Runtime): void {
   const group = program.command("task-execution").description("Read and update task execution state");
   requestOption(group.command("get").description("Get task execution state"))
-    .action(toolAction(runtime, async (options, invocation) => invocation.call({ method: "GET", path: `${requestPath(options)}/task-execution` })));
+    .option("--version-id <uuid>", "Project only the nodes of this graph version (default: current version)")
+    .action(toolAction(runtime, async (options, invocation) => {
+      const query = new URLSearchParams();
+      const versionID = optionalUUID("version-id", options.versionId);
+      if (versionID) query.set("version_id", versionID);
+      await invocation.call({
+        method: "GET",
+        path: `${requestPath(options)}/task-execution`,
+        query,
+      });
+    }));
   requestOption(group.command("update").description("Update one task node execution state with optimistic concurrency"))
     .option("--node-ref <ref>", "Task node ref matching n_[A-Z0-9]{6,61} (required)")
     .option("--expected-lock-version <n>", "Expected node execution lock version (required)")

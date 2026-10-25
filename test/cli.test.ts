@@ -14,6 +14,7 @@ import { validateExecutionPatch } from "../src/validation.js";
 
 const REQUEST = "20000000-0000-4000-8000-000000000001";
 const PROFILE = "30000000-0000-4000-8000-000000000001";
+const VERSION = "40000000-0000-4000-8000-000000000001";
 
 test("local argument validation errors stay human-readable", () => {
   const result = spawnSync(process.execPath, [
@@ -85,6 +86,24 @@ test("node comment creation attributes the Developer Profile", async () => {
   ]));
   assert.equal(captured?.path, `/hub/api/v1/admin/delivery-requests/${REQUEST}/task-graph/nodes/n_TASK001/comments`);
   assert.deepEqual(captured?.body, { developer_profile_id: PROFILE, content: "done" });
+});
+
+test("task execution reads accept an optional version projection", async () => {
+  const requests: ToolRequest[] = [];
+  const runtime = fakeRuntime(async (request) => {
+    requests.push(request);
+    return { data: { nodes: [] }, requestId: "server-id" };
+  });
+  await captureStdout(() => createProgram(runtime).parseAsync([
+    "node", "wayline-cli-admin", "task-execution", "get", "--delivery-request-id", REQUEST,
+  ]));
+  await captureStdout(() => createProgram(runtime).parseAsync([
+    "node", "wayline-cli-admin", "task-execution", "get", "--delivery-request-id", REQUEST,
+    "--version-id", VERSION,
+  ]));
+  assert.equal(requests[0].path, `/hub/api/v1/admin/delivery-requests/${REQUEST}/task-execution`);
+  assert.equal(requests[0].query?.get("version_id"), null);
+  assert.equal(requests[1].query?.get("version_id"), VERSION);
 });
 
 test("Admin credentials use a separate private file", async () => {
