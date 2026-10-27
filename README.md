@@ -19,4 +19,6 @@ npm run check
 
 凭证存放在 `~/.wayline/credentials/`；API 调用结果输出 `wayline-cli-result/v1` JSON，本地参数或输入校验错误、鉴权和帮助输出人类可读文本。
 
+Task Graph 契约的单一真源是仓库根的 `protocol/`；`npm run build` 会把其中每个文件分发到 `skills/wayline-admin-estimate/references/` 与 `skills/wayline-admin-review/references/`。这些副本必须提交，因为 Agent 客户端从本仓库安装技能，而不是从 npm 包，所以只修改 `protocol/`，构建后把再生成的副本一起提交。本仓库不跑托管 CI，漂移靠 `npm run check` 和提交前 `git diff` 自查。
+
 TypeScript 版本兼容旧 Go CLI 的凭证格式；迁移期间不要并发运行两个实现。

@@ -4,6 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const skillsRoot = new URL("../skills/", import.meta.url);
+const protocolRoot = new URL("../protocol/", import.meta.url);
 const expectedSkills = [
   "wayline-admin-estimate",
   "wayline-admin-execution",
@@ -20,19 +21,39 @@ test("the Admin package exposes its own intent-scoped skill set", async () => {
     assert.match(contents, new RegExp(`^---\\nname: ${name}\\n`));
   }
 });
-test("Admin estimate and review ship the same byte-identical authoritative Graph protocol", async () => {
-  for (const file of ["graph-document.v3.schema.json", "task-graph-version.v1.schema.json", "protocol-manifest.json", "task-graph-protocol.md"]) {
-    const estimate = await readFile(new URL(`wayline-admin-estimate/references/${file}`, skillsRoot));
-    const review = await readFile(new URL(`wayline-admin-review/references/${file}`, skillsRoot));
-    assert.deepEqual(review, estimate, file);
-  }
+test("protocol files ship from the repository root into every consumer skill", async () => {
+  const protocolFiles = (await readdir(protocolRoot)).sort();
+  assert.deepEqual(protocolFiles, [
+    "graph-document.v3.schema.json",
+    "protocol-manifest.json",
+    "task-graph-protocol.md",
+    "task-graph-version.v1.schema.json",
+  ]);
 
-  const references = new URL("wayline-admin-estimate/references/", skillsRoot);
-  const manifest = JSON.parse(await readFile(new URL("protocol-manifest.json", references), "utf8")) as {
+  for (const consumer of ["wayline-admin-estimate", "wayline-admin-review"]) {
+    const references = new URL(`${consumer}/references/`, skillsRoot);
+    let entries: string[];
+    try {
+      entries = (await readdir(references)).sort();
+    } catch {
+      return assert.fail(`${consumer}: run "npm run build" to distribute protocol/ into the skill`);
+    }
+    assert.deepEqual(entries, protocolFiles, consumer);
+    for (const file of protocolFiles) {
+      assert.deepEqual(
+        await readFile(new URL(file, references)),
+        await readFile(new URL(file, protocolRoot)),
+        `${consumer}/references/${file}`,
+      );
+    }
+  }
+});
+test("the protocol manifest records its schema digests and stays ASCII-only", async () => {
+  const manifest = JSON.parse(await readFile(new URL("protocol-manifest.json", protocolRoot), "utf8")) as {
     files: Record<string, { sha256: string }>;
   };
   for (const [file, entry] of Object.entries(manifest.files)) {
-    const contents = await readFile(new URL(file, references));
+    const contents = await readFile(new URL(file, protocolRoot));
     assert.equal(createHash("sha256").update(contents).digest("hex"), entry.sha256, file);
     assert.doesNotMatch(contents.toString("utf8"), /[^\x00-\x7F]/u, file);
   }
