@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
 import { Command } from "commander";
 import { AdminAuth } from "./auth.js";
 import { buildInfo } from "./build.js";
+import { checkTaskGraph } from "./graph-check.js";
 import { HttpClient } from "./http.js";
 import { TASK_GRAPH_VERSION_SCHEMA, ToolInvocation } from "./tool.js";
 import {
@@ -26,7 +28,7 @@ export const ADMIN_TOOLS = [
   "delivery-request list", "delivery-request get", "delivery-request context",
   "delivery-request update-content", "delivery-request set-status",
   "developer-profile list", "developer-profile get",
-  "version list", "version get", "version diff", "version submit", "version restore",
+  "version list", "version get", "version diff", "version check", "version submit", "version restore",
   "change list", "change get", "change submit", "change approve",
   "change request-changes", "change replace-candidate", "change withdraw",
   "task-graph get", "task-execution get", "task-execution update",
@@ -166,7 +168,16 @@ function registerVersion(program: Command, runtime: Runtime): void {
     .action(toolAction(runtime, async (options, invocation) => invocation.call({ method: "GET", path: `${requestPath(options)}/versions`, query: pageQuery(options) })));
   requestOption(group.command("get").description("Get one version"))
     .option("--version-id <uuid>", "Version UUID (required)")
-    .action(toolAction(runtime, async (options, invocation) => invocation.call({ method: "GET", path: `${requestPath(options)}/versions/${segment(requiredUUID("version-id", options.versionId))}` })));
+    .option("--output <file>", "Write version_payload to this file as editable task-graph-version/v1 JSON and omit it from stdout")
+    .action(toolAction(runtime, async (options, invocation) => {
+      const output = options.output == null ? undefined : required("output", options.output);
+      await invocation.call({ method: "GET", path: `${requestPath(options)}/versions/${segment(requiredUUID("version-id", options.versionId))}` },
+        output === undefined ? undefined : async (data) => {
+          const { version_payload: payload, ...version } = data as Record<string, unknown>;
+          await writeFile(output, `${JSON.stringify(payload, null, 2)}\n`);
+          return { ...version, payload_file: output };
+        });
+    }));
   requestOption(group.command("diff").description("Compare two versions"))
     .option("--before-version-id <uuid>", "Baseline version UUID (required)")
     .option("--after-version-id <uuid>", "Target version UUID (required)")
@@ -175,13 +186,22 @@ function registerVersion(program: Command, runtime: Runtime): void {
         before: requiredUUID("before-version-id", options.beforeVersionId), after: requiredUUID("after-version-id", options.afterVersionId),
       }),
     })));
+  group.command("check").description("Check a task-graph-version/v1 file locally against the publication and edge authoring rules")
+    .option("--input <file|->", "task-graph-version/v1 JSON file, or - for stdin (max 16 MiB) (required)")
+    .action(toolAction(runtime, async (options, invocation) => {
+      invocation.localSuccess(checkTaskGraph(await readTaskGraphVersion(options.input)));
+    }));
   requestOption(group.command("submit").description("Submit a complete task-graph-version/v1 snapshot without an edit lease"))
     .option("--expected-current-version-id <uuid>", "Current version UUID observed before offline work (required)")
     .option("--input <file|->", "task-graph-version/v1 JSON file, or - for stdin (max 16 MiB) (required)")
     .option("--name <text>", "Optional version name").option("--description <text>", "Optional version description")
-    .action(toolAction(runtime, async (options, invocation) => submitVersion(options, invocation, {
-      type: "payload", payload: await readTaskGraphVersion(options.input),
-    })));
+    .action(toolAction(runtime, async (options, invocation) => {
+      const payload = await readTaskGraphVersion(options.input);
+      const check = checkTaskGraph(payload);
+      for (const finding of check.errors) invocation.warnings.push(`${finding.code} (blocks approval): ${finding.message}`);
+      for (const finding of check.warnings) invocation.warnings.push(`${finding.code}: ${finding.message}`);
+      await submitVersion(options, invocation, { type: "payload", payload });
+    }));
   requestOption(group.command("restore").description("Create a new current version from a historical version without an edit lease"))
     .option("--version-id <uuid>", "Historical version UUID (required)")
     .option("--expected-current-version-id <uuid>", "Current version UUID observed before restore (required)")

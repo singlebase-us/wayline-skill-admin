@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ import { ADMIN_TOOLS, createProgram } from "../src/commands.js";
 import { CredentialStore } from "../src/credentials.js";
 import { ApiError, ToolError } from "../src/errors.js";
 import { HttpClient, ToolRequest } from "../src/http.js";
-import { validateExecutionPatch } from "../src/validation.js";
+import { readTaskGraphVersion, validateExecutionPatch } from "../src/validation.js";
 
 const REQUEST = "20000000-0000-4000-8000-000000000001";
 const PROFILE = "30000000-0000-4000-8000-000000000001";
@@ -152,6 +152,51 @@ test("Admin credential refresh lock serializes concurrent processes", async () =
 test("execution patch rejects duplicate Developer Profiles", () => {
   assert.throws(() => validateExecutionPatch({ assignee_developer_profile_ids: [PROFILE, PROFILE] }), /duplicates/);
 });
+
+test("version check and submit report graph findings without blocking submission", async () => {
+  const root = await mkdtemp(join(tmpdir(), "wayline-admin-check-test-"));
+  const input = join(root, "version.json");
+  await writeFile(input, JSON.stringify(shortcutGraph()));
+  const checked = JSON.parse(await captureStdout(() => createProgram(fakeRuntime(async () => assert.fail("check must stay local"))).parseAsync([
+    "node", "wayline-cli-admin", "version", "check", "--input", input,
+  ])));
+  assert.equal(checked.data.publishable, true);
+  assert.deepEqual(checked.data.warnings.map((finding: { refs: string[] }) => finding.refs), [["e_SHORTCUT"]]);
+  let submitted = false;
+  const output = JSON.parse(await captureStdout(() => createProgram(fakeRuntime(async () => { submitted = true; return { data: { id: VERSION }, requestId: "server-id" }; })).parseAsync([
+    "node", "wayline-cli-admin", "version", "submit", "--delivery-request-id", REQUEST,
+    "--expected-current-version-id", VERSION, "--input", input,
+  ])));
+  assert.equal(submitted, true);
+  assert.match(output.meta.warnings[0], /^redundant_edge: edge e_SHORTCUT links n_STAGE001 directly to the summary/);
+});
+
+test("version get --output writes an editable payload file and keeps it out of stdout", async () => {
+  const file = join(await mkdtemp(join(tmpdir(), "wayline-admin-get-test-")), "version.json");
+  const payload = shortcutGraph();
+  const output = JSON.parse(await captureStdout(() => createProgram(fakeRuntime(async () => ({
+    data: { id: VERSION, version_payload: payload }, requestId: "server-id",
+  }))).parseAsync([
+    "node", "wayline-cli-admin", "version", "get", "--delivery-request-id", REQUEST, "--version-id", VERSION, "--output", file,
+  ])));
+  assert.deepEqual(output.data, { id: VERSION, payload_file: file });
+  assert.deepEqual(await readTaskGraphVersion(file), payload);
+});
+
+function shortcutGraph() {
+  const task = (ref: string) => ({ ref, type: "task", attributes: { title: ref, description: "D", estimated_minutes: 60, estimate_source: "ai" } });
+  return {
+    schema_version: "task-graph-version/v1",
+    graph: {
+      nodes: [task("n_STAGE001"), task("n_STAGE002"), { ref: "n_SUMMARY1", type: "summary", attributes: { title: "Goal" } }],
+      edges: [
+        { ref: "e_STAGE001", source: "n_STAGE001", target: "n_STAGE002" },
+        { ref: "e_STAGE002", source: "n_STAGE002", target: "n_SUMMARY1" },
+        { ref: "e_SHORTCUT", source: "n_STAGE001", target: "n_SUMMARY1" },
+      ],
+    },
+  };
+}
 
 function fakeRuntime(callTool: (request: ToolRequest) => Promise<{ data: unknown; requestId: string }> = async () => ({ data: {}, requestId: "id" })) {
   return {

@@ -15,8 +15,9 @@ export function writeToolError(error: ToolError): void {
 
 export class ToolInvocation {
   readonly id = randomUUID();
+  readonly warnings: string[] = [];
   constructor(readonly client: HttpClient, readonly auth: AdminAuth) {}
-  localSuccess(data: unknown): void { this.success(data, this.id, []); }
+  localSuccess(data: unknown): void { this.success(data, this.id); }
   failure(code: string, message: string, retryable = false, details?: Record<string, unknown>): ToolError {
     return new ToolError({ code, message, retryable, ...(details ? { details } : {}) }, this.id);
   }
@@ -34,18 +35,18 @@ export class ToolInvocation {
     }
     return this.failure("transport_error", message(error), true);
   }
-  async call(request: ToolRequest): Promise<void> {
+  async call(request: ToolRequest, select: (data: unknown) => unknown | Promise<unknown> = (data) => data): Promise<void> {
     let access;
     try { access = await this.auth.accessForOperation(true); } catch (error) { throw this.wrap(error); }
     request.accessToken = access.credential.access_token;
     request.headers = { ...(request.headers ?? {}), "X-Request-ID": this.id };
     const [operation, refresh] = await Promise.allSettled([this.client.callTool(request), access.refresh]);
     if (operation.status === "rejected") throw this.wrap(operation.reason);
-    const warnings = refresh.status === "rejected" ? [`could not refresh Admin Access Token: ${message(refresh.reason)}`] : [];
-    this.success(operation.value.data, operation.value.requestId || this.id, warnings);
+    if (refresh.status === "rejected") this.warnings.push(`could not refresh Admin Access Token: ${message(refresh.reason)}`);
+    this.success(await select(operation.value.data), operation.value.requestId || this.id);
   }
-  private success(data: unknown, requestId: string, warnings: string[]): void {
-    writeJSON({ schema: RESULT_SCHEMA, ok: true, data, meta: { request_id: requestId, warnings } });
+  private success(data: unknown, requestId: string): void {
+    writeJSON({ schema: RESULT_SCHEMA, ok: true, data, meta: { request_id: requestId, warnings: this.warnings } });
   }
 }
 function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }
