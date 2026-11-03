@@ -19,6 +19,9 @@ import {
   requiredNodeRef,
   requiredUUID,
   validateExecutionPatch,
+  servicePointEntryKinds,
+  serviceRateTypes,
+  servicePoints,
 } from "./validation.js";
 
 const PREFIX = "/hub/api/v1/admin";
@@ -33,6 +36,8 @@ export const ADMIN_TOOLS = [
   "change request-changes", "change replace-candidate", "change withdraw",
   "task-graph get", "task-execution get", "task-execution update",
   "node-comment list", "node-comment create",
+  "service-point account", "service-point entries", "service-point usage", "service-point deductions",
+  "service-point grant", "service-point adjust", "service-point deduct",
 ] as const;
 
 type Options = Record<string, unknown>;
@@ -57,6 +62,7 @@ export function createProgram(runtime: Runtime): Command {
   registerTaskGraph(program, runtime);
   registerTaskExecution(program, runtime);
   registerNodeComment(program, runtime);
+  registerServicePoint(program, runtime);
   return program;
 }
 
@@ -297,6 +303,64 @@ function registerNodeComment(program: Command, runtime: Runtime): void {
     } })));
 }
 
+function registerServicePoint(program: Command, runtime: Runtime): void {
+  const group = program.command("service-point")
+    .description("Read and change an organization's service points (1 point = 1 minute); writes cannot be reversed");
+  organizationOption(group.command("account").description("Read an organization's balance and current lock version"))
+    .action(toolAction(runtime, async (options, invocation) => invocation.call({ method: "GET", path: `${organizationPath(options)}/service-point-account` })));
+  withPage(organizationOption(group.command("entries").description("List an organization's service point ledger, newest first")))
+    .option("--kind <kind>", "Filter: grant / adjustment / task_deduction")
+    .action(toolAction(runtime, async (options, invocation) => {
+      const query = pageQuery(options);
+      if (options.kind != null) query.set("kind", enumValue("kind", options.kind, servicePointEntryKinds));
+      await invocation.call({ method: "GET", path: `${organizationPath(options)}/service-point-entries`, query });
+    }));
+  requestOption(group.command("usage").description("Read each published task's estimate, deducted, and remaining minutes with the account lock version"))
+    .action(toolAction(runtime, async (options, invocation) => invocation.call({ method: "GET", path: `${requestPath(options)}/service-point-usage` })));
+  withPage(requestOption(group.command("deductions").description("List task deductions of a delivery request, newest first")))
+    .option("--node-ref <ref>", "Only this task node, including nodes removed from the published graph")
+    .action(toolAction(runtime, async (options, invocation) => {
+      const node = options.nodeRef == null ? "" : `/task-graph/nodes/${segment(requiredNodeRef(options.nodeRef))}`;
+      await invocation.call({ method: "GET", path: `${requestPath(options)}${node}/deductions`, query: pageQuery(options) });
+    }));
+  manualEntryCommand(group, runtime, "grant", "Add points to an organization (also used to compensate a mistaken deduction)", false);
+  manualEntryCommand(group, runtime, "adjust", "Correct an organization's balance up or down; the balance can never go negative", true);
+  requestOption(group.command("deduct").description("Deduct work minutes from one published task node; the server applies the rate multiplier"))
+    .option("--node-ref <ref>", "Task node ref matching n_[A-Z0-9]{6,61} (required)")
+    .option("--work-minutes <n>", "Actual work minutes Y; cumulative Y may not exceed the node estimate (required)")
+    .option("--rate-type <type>", "workday (x1.0) or weekend (x1.5) (required)")
+    .option("--note <text>", "Optional note")
+    .option("--expected-lock-version <n>", "Account lock version from service-point usage or account (required)")
+    .action(toolAction(runtime, async (options, invocation) => {
+      const body: Record<string, unknown> = {
+        work_minutes: servicePoints("work-minutes", options.workMinutes, false),
+        rate_type: enumValue("rate-type", options.rateType, serviceRateTypes),
+        expected_lock_version: nonNegativeInteger("expected-lock-version", options.expectedLockVersion),
+      };
+      if (options.note != null) body.note = String(options.note).trim();
+      await invocation.call({
+        method: "POST",
+        path: `${requestPath(options)}/task-graph/nodes/${segment(requiredNodeRef(options.nodeRef))}/deductions`,
+        body,
+      });
+    }));
+}
+
+function manualEntryCommand(group: Command, runtime: Runtime, name: "grant" | "adjust", description: string, allowNegative: boolean): void {
+  organizationOption(group.command(name).description(description))
+    .option("--points <n>", allowNegative ? "Non-zero points; negative reduces the balance (required)" : "Positive points to add (required)")
+    .option("--note <text>", "Reason recorded on the ledger entry (required)")
+    .option("--expected-lock-version <n>", "Account lock version from service-point account (required)")
+    .action(toolAction(runtime, async (options, invocation) => invocation.call({
+      method: "POST", path: `${organizationPath(options)}/service-point-entries`, body: {
+        kind: name === "grant" ? "grant" : "adjustment",
+        points: servicePoints("points", options.points, allowNegative),
+        note: required("note", options.note).trim(),
+        expected_lock_version: nonNegativeInteger("expected-lock-version", options.expectedLockVersion),
+      },
+    })));
+}
+
 function toolAction(runtime: Runtime, action: (options: Options, invocation: ToolInvocation) => Promise<void>): (options: Options) => Promise<void> {
   return async (options) => {
     const invocation = new ToolInvocation(runtime.client, runtime.auth);
@@ -304,6 +368,8 @@ function toolAction(runtime: Runtime, action: (options: Options, invocation: Too
   };
 }
 function withPage(command: Command): Command { return command.option("--limit <n>", "Page size: 1-100 (default: 20)", "20").option("--cursor <cursor>", "Opaque cursor returned by the previous page"); }
+function organizationOption(command: Command): Command { return command.option("--organization-id <uuid>", "Organization UUID (required)"); }
+function organizationPath(options: Options): string { return `${PREFIX}/organizations/${segment(requiredUUID("organization-id", options.organizationId))}`; }
 function requestOption(command: Command): Command { return command.option("--delivery-request-id <uuid>", "Delivery request UUID (required)"); }
 function requestPath(options: Options): string { return `${PREFIX}/delivery-requests/${segment(requiredUUID("delivery-request-id", options.deliveryRequestId))}`; }
 function changePath(options: Options): string { return `${requestPath(options)}/changes/${segment(requiredUUID("change-id", options.changeId))}`; }

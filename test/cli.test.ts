@@ -88,6 +88,76 @@ test("node comment creation attributes the Developer Profile", async () => {
   assert.deepEqual(captured?.body, { developer_profile_id: PROFILE, content: "done" });
 });
 
+const ORGANIZATION = "10000000-0000-4000-8000-000000000001";
+
+test("service point reads map to the Admin API", async () => {
+  const requests: ToolRequest[] = [];
+  const runtime = fakeRuntime(async (request) => { requests.push(request); return { data: {}, requestId: "server-id" }; });
+  const run = (...args: string[]) => captureStdout(() => createProgram(runtime).parseAsync(["node", "wayline-cli-admin", "service-point", ...args]));
+  await run("account", "--organization-id", ORGANIZATION);
+  await run("entries", "--organization-id", ORGANIZATION, "--kind", "task_deduction", "--limit", "5");
+  await run("usage", "--delivery-request-id", REQUEST);
+  await run("deductions", "--delivery-request-id", REQUEST);
+  await run("deductions", "--delivery-request-id", REQUEST, "--node-ref", "n_TASK001");
+
+  assert.ok(requests.every((request) => request.method === "GET"));
+  assert.deepEqual(requests.map((request) => request.path), [
+    `/hub/api/v1/admin/organizations/${ORGANIZATION}/service-point-account`,
+    `/hub/api/v1/admin/organizations/${ORGANIZATION}/service-point-entries`,
+    `/hub/api/v1/admin/delivery-requests/${REQUEST}/service-point-usage`,
+    `/hub/api/v1/admin/delivery-requests/${REQUEST}/deductions`,
+    `/hub/api/v1/admin/delivery-requests/${REQUEST}/task-graph/nodes/n_TASK001/deductions`,
+  ]);
+  assert.equal(requests[1].query?.get("kind"), "task_deduction");
+  assert.equal(requests[1].query?.get("limit"), "5");
+});
+
+test("service point writes send the lock version and never a multiplier", async () => {
+  const requests: ToolRequest[] = [];
+  const runtime = fakeRuntime(async (request) => { requests.push(request); return { data: {}, requestId: "server-id" }; });
+  const run = (...args: string[]) => captureStdout(() => createProgram(runtime).parseAsync(["node", "wayline-cli-admin", "service-point", ...args]));
+  await run("grant", "--organization-id", ORGANIZATION, "--points", "1800", "--note", " Week 45 ", "--expected-lock-version", "0");
+  await run("adjust", "--organization-id", ORGANIZATION, "--points", "-120", "--note", "Over-granted", "--expected-lock-version", "1");
+  await run(
+    "deduct", "--delivery-request-id", REQUEST, "--node-ref", "n_TASK001",
+    "--work-minutes", "60", "--rate-type", "weekend", "--expected-lock-version", "2",
+  );
+
+  assert.ok(requests.every((request) => request.method === "POST"));
+  assert.equal(requests[0].path, `/hub/api/v1/admin/organizations/${ORGANIZATION}/service-point-entries`);
+  assert.deepEqual(requests[0].body, { kind: "grant", points: 1800, note: "Week 45", expected_lock_version: 0 });
+  assert.deepEqual(requests[1].body, { kind: "adjustment", points: -120, note: "Over-granted", expected_lock_version: 1 });
+  assert.equal(requests[2].path, `/hub/api/v1/admin/delivery-requests/${REQUEST}/task-graph/nodes/n_TASK001/deductions`);
+  assert.deepEqual(requests[2].body, { work_minutes: 60, rate_type: "weekend", expected_lock_version: 2 });
+});
+
+test("service point writes reject invalid amounts before calling the Hub", async () => {
+  let called = false;
+  const runtime = fakeRuntime(async () => { called = true; return { data: {}, requestId: "id" }; });
+  const cases: Array<[string[], RegExp]> = [
+    [["grant", "--organization-id", ORGANIZATION, "--points", "-5", "--note", "x", "--expected-lock-version", "0"], /--points must be a positive integer/],
+    [["adjust", "--organization-id", ORGANIZATION, "--points", "0", "--note", "x", "--expected-lock-version", "0"], /--points must be a non-zero integer/],
+    [["grant", "--organization-id", ORGANIZATION, "--points", "60", "--expected-lock-version", "0"], /--note is required/],
+    [["deduct", "--delivery-request-id", REQUEST, "--node-ref", "n_TASK001", "--work-minutes", "1.5", "--rate-type", "workday", "--expected-lock-version", "0"], /--work-minutes must be a positive integer/],
+    [["deduct", "--delivery-request-id", REQUEST, "--node-ref", "n_TASK001", "--work-minutes", "60", "--rate-type", "holiday", "--expected-lock-version", "0"], /--rate-type must be one of: workday, weekend/],
+  ];
+  for (const [args, message] of cases) {
+    await assert.rejects(() => createProgram(runtime).parseAsync(["node", "wayline-cli-admin", "service-point", ...args]), message);
+  }
+  assert.equal(called, false);
+});
+
+test("version restore submits a historical version source to the Admin offline entry", async () => {
+  let captured: ToolRequest | undefined;
+  const runtime = fakeRuntime(async (request) => { captured = request; return { data: { id: VERSION }, requestId: "server-id" }; });
+  await captureStdout(() => createProgram(runtime).parseAsync([
+    "node", "wayline-cli-admin", "version", "restore", "--delivery-request-id", REQUEST,
+    "--version-id", VERSION, "--expected-current-version-id", PROFILE,
+  ]));
+  assert.equal(captured?.path, `/hub/api/v1/admin/delivery-requests/${REQUEST}/version-submissions`);
+  assert.deepEqual(captured?.body, { expected_current_version_id: PROFILE, source: { type: "version", version_id: VERSION } });
+});
+
 test("task execution reads accept an optional version projection", async () => {
   const requests: ToolRequest[] = [];
   const runtime = fakeRuntime(async (request) => {

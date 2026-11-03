@@ -66,3 +66,12 @@ test("Admin execution documents the mutable execution fields and Developer Profi
   }
   assert.match(contents, /Developer Profile/);
 });
+
+test("Admin service point writes require an explicit, previewed request", async () => {
+  const contents = await readFile(new URL("wayline-admin-execution/SKILL.md", skillsRoot), "utf8");
+  assert.match(contents, /wayline-cli-admin service-point --help/);
+  assert.match(contents, /cannot be reversed/);
+  assert.match(contents, /Only grant, adjust, or deduct when the user has asked for that exact entry/);
+  assert.match(contents, /submit only after the user confirms/);
+  assert.match(contents, /Never pass them to `wayline-admin-estimate` or `wayline-admin-review`/);
+});

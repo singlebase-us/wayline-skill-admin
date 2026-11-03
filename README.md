@@ -5,9 +5,12 @@ Admin 向的 Wayline Agent 工具包，同时发布 `wayline-cli-admin` 和四�
 - `skills/wayline-admin-workspace`：跨组织查询并管理 Delivery Request 内容与生命周期状态。
 - `skills/wayline-admin-estimate`：分析需求并提交或恢复 Task Graph Version。
 - `skills/wayline-admin-review`：审查版本并操作审批流程。
-- `skills/wayline-admin-execution`：更新任务执行态并以 Developer Profile 身份发表节点评论。
+- `skills/wayline-admin-execution`：更新任务执行态、以 Developer Profile 身份发表节点评论，并查看或记录组织服务点数（充值、调整、按任务扣除；写入需用户明确指示并先预览）。
 
 它保存在私有仓库中，仅供本地安装和使用，不配置托管 CI，也不随公开 User 包发布，从而避免向普通用户暴露管理端命令与 API 结构。
+
+服务点数（1 点 = 1 分钟）只在 `wayline-admin-execution` 中使用。`wayline-admin-estimate` 与 `wayline-admin-review`
+禁止读取或参考组织余额、流水与扣费：任务的正式预估就是可扣除的上限，估算不得因余额而放大或压缩。
 
 ## 开发
 

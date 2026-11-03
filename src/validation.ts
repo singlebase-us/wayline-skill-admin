@@ -9,6 +9,9 @@ export const deliveryRequestStatuses = ["planning", "developing", "completed"] a
 export const organizationStatuses = ["active", "suspended", "archived"] as const;
 export const executionStatuses = ["not_started", "designing", "implementing", "completed"] as const;
 export const priorities = ["low", "medium", "high", "urgent"] as const;
+export const servicePointEntryKinds = ["grant", "adjustment", "task_deduction"] as const;
+export const serviceRateTypes = ["workday", "weekend"] as const;
+const MAX_SERVICE_POINTS = 2_147_483_647;
 
 export function required(name: string, value: unknown): string {
   if (typeof value !== "string" || !value.trim()) throw new Error(`--${name} is required`);
@@ -36,6 +39,18 @@ export function enumValue(name: string, value: unknown, allowed: readonly string
 export function nonNegativeInteger(name: string, value: unknown): number {
   const result = typeof value === "number" ? value : Number(value);
   if (!Number.isInteger(result) || result < 0) throw new Error(`--${name} must be a non-negative integer`);
+  return result;
+}
+/** Service point amounts are whole minutes; adjustments may be negative but never zero. */
+export function servicePoints(name: string, value: unknown, allowNegative: boolean): number {
+  const text = required(name, value).trim();
+  const result = /^-?\d+$/.test(text) ? Number(text) : Number.NaN;
+  const minimum = allowNegative ? -MAX_SERVICE_POINTS : 1;
+  if (!Number.isSafeInteger(result) || result === 0 || result < minimum || result > MAX_SERVICE_POINTS) {
+    throw new Error(allowNegative
+      ? `--${name} must be a non-zero integer between -${MAX_SERVICE_POINTS} and ${MAX_SERVICE_POINTS}`
+      : `--${name} must be a positive integer up to ${MAX_SERVICE_POINTS}`);
+  }
   return result;
 }
 export function pageQuery(options: { limit?: unknown; cursor?: unknown }): URLSearchParams {
