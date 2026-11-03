@@ -12,6 +12,8 @@ Before business operations, run `wayline-cli-admin auth status`; if needed, run 
 
 Start from `delivery-request context --delivery-request-id ...`. Inspect the local codebase when available, and make requirement-only uncertainty explicit when it is not. Report assumptions, affected files and modules, risks, task decomposition, and estimate basis. The Hub does not store the Agent's private analysis transcript.
 
+Estimate without reference to budget. A task's published `estimated_minutes` caps what Wayline may deduct from the customer's service points for that task, so an Admin estimate carries a direct conflict of interest. Never run any `wayline-cli-admin service-point` command in this skill, and never ask for or use the Organization's service point balance, ledger, deductions, or usage while estimating, restructuring, or restoring a graph. If a balance, remaining hours, or target total is mentioned, set it aside until every estimate is final, and never change an estimate, a task's scope or split, or the set of tasks to fit or to use up that number. The same work gets the same estimate whichever Organization or balance it belongs to.
+
 Before handling any graph, read [references/task-graph-protocol.md](references/task-graph-protocol.md) and its authoritative Schemas. Preserve stable refs and keep execution state, priority, assignees, schedule, comments, metadata, and Delivery Request text out of version payloads.
 
 `version list` returns metadata rows only; graph payloads are never included there. Read a specific version's graph with `version get --version-id`.

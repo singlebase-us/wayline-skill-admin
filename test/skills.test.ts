@@ -67,6 +67,14 @@ test("Admin execution documents the mutable execution fields and Developer Profi
   assert.match(contents, /Developer Profile/);
 });
 
+test("Admin estimation and review never use service points", async () => {
+  for (const name of ["wayline-admin-estimate", "wayline-admin-review"]) {
+    const contents = await readFile(new URL(`${name}/SKILL.md`, skillsRoot), "utf8");
+    assert.match(contents, /any `wayline-cli-admin service-point` command/, name);
+    assert.match(contents, /service point balance, ledger, deductions, or usage/, name);
+  }
+});
+
 test("Admin service point writes require an explicit, previewed request", async () => {
   const contents = await readFile(new URL("wayline-admin-execution/SKILL.md", skillsRoot), "utf8");
   assert.match(contents, /wayline-cli-admin service-point --help/);

@@ -12,6 +12,8 @@ Before business operations, run `wayline-cli-admin auth status`; if needed, run 
 
 Read [references/task-graph-protocol.md](references/task-graph-protocol.md) before interpreting graphs or diffs. `version list` returns metadata rows only, so load the candidate's graph with `version get --version-id`. Review the exact candidate named by the latest change against its published baseline. Assess requirement coverage, protocol validity, dependencies, task granularity, estimate support, and material implementation risk. Execution state and comments may be read as evidence, but changing them belongs to `wayline-admin-execution`.
 
+Judge estimate support on evidence only. Do not run any `wayline-cli-admin service-point` command for a review, and never approve, request changes, or recommend changing an estimate because of the Organization's service point balance, ledger, deductions, or usage, or because of how much an estimate would let Wayline deduct.
+
 Separate review analysis from approval action. Only run `change submit|approve|request-changes|replace-candidate|withdraw` after an explicit user instruction. Immediately before mutating a change, fetch it again and use its current lock version. Approval must name the exact current candidate. On a candidate or lock mismatch, stop and report the updated state instead of acting on a different candidate.
 
 Approval commands do not use an edit lease. Do not update Delivery Request content, author or restore a graph version, update execution state, or create comments in this skill.
